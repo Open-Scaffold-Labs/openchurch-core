@@ -7,7 +7,7 @@
 OpenChurch is software for the daily work of a liturgical parish: planning worship, tending
 the liturgical calendar, knowing the members by name, recording the parish's giving, and
 keeping the sacramental register — baptisms, confirmations, and marriages — the way a
-leather-bound book would keep them, only easier to search and impossible to lose.
+leather-bound book would keep them, only easier to search.
 
 It is built for the person who actually runs a parish office. Not the rector who signs, but
 the administrator who knows what a baptism certificate costs to reissue and which acolyte is
@@ -37,7 +37,7 @@ Serving Catholic, Anglican, and Lutheran parishes.
 | **Worship planning** | Service plans, the Sunday Packet with lectionary resolution, the sacristy sheet, and a rota with soft conflict detection when assignees overlap |
 | **Members** | The parish roll with CSV import, full-text search, per-member profiles, and birthday / feast-day tracking |
 | **Scheduling** | Events and services with member assignment, weekly recurrence, edit-this-and-following on series, and a mobile day list |
-| **Giving** | Donations and cash-count sessions, year-end giving statements, and per-donor printable IRS-compliant receipts |
+| **Giving** | Donations and cash-count sessions, year-end giving statements, and per-donor printable receipts |
 | **Child check-in** | Check children in and out against a pickup code, with printed name tags and a self-serve kiosk mode for a tablet at the entrance |
 | **Calendar sync** | A personal ICS feed per member covering every event, schedule entry, and task assigned to them. One-tap subscribe from Apple or Google Calendar |
 | **Bulletins & public pages** | A public parish page, bulletin, events list, and giving link, each publishable on its own |
@@ -197,22 +197,22 @@ openchurch/
 
 - **Frontend:** React 19, Vite, Tailwind v3.4. Routing via `react-router-dom` v7, animation via `framer-motion`, icons via `lucide-react`.
 - **Backend:** Express 4 on Node 22. In production it deploys to Vercel as a single serverless function via `api/index.js`.
-- **Database:** Postgres (Supabase). Connections go through the Supavisor transaction-mode pooler on port 6543 — direct connections from serverless functions exhaust Postgres' `max_connections` almost immediately under real load.
+- **Database:** Postgres. Connections go through a transaction-mode pooler on port 6543 — direct connections from serverless functions can exhaust Postgres' `max_connections`.
 - **Read caching:** Read-heavy GETs (`/api/audit-log`, `/api/liturgical[/range]`, `/api/calendar/conflicts`, `/api/giving-statements/*`, `/api/insights`, `/api/organization`, `/api/clients/:id/donations`) ship `Cache-Control: private, max-age=N` headers tuned per data shape. Browser does the heavy lifting; no shared cache infrastructure needed.
 - **Auth:** Native email + password with `bcryptjs` hashing, JWTs in `localStorage` under the key `ochr_token`, 7-day expiry. `/api/auth/signup` creates an organization and its first admin user atomically.
-- **Multi-tenancy:** Every OpenChurch-owned table carries an `organization_id` FK. Every query filters by `req.organizationId` (derived from the JWT). Cross-tenant leakage is prevented at the query layer.
+- **Multi-tenancy:** Each parish's data is separated by organization in the application layer: OpenChurch-owned tables carry an `organization_id` foreign key, and queries are filtered by `req.organizationId` from the signed-in session. Database-level row security policies are not in place yet.
 - **Bilingual:** A `language` column on user-facing entities plus a dedicated `ochr_translations` side table holds parallel English / Spanish content. See `server/src/migrations/001-bilingual.js` for the canonical shape.
 
 ## Scaffold Labs Conventions
 
-OpenChurch is part of the Open Scaffold Labs ecosystem and ships alongside other apps on a shared Supabase + Vercel platform. These four values are fixed by that ecosystem, and are checked on every push upstream:
+OpenChurch is part of the Open Scaffold Labs ecosystem. It is built to deploy on Vercel and to use Postgres. These four values are fixed by that ecosystem, and are checked on every push upstream:
 
 | Convention | Value | Why |
 |---|---|---|
 | Client port | `5202` | The registry expects it |
 | Server port | `3034` | The registry expects it |
 | Auth localStorage key | `ochr_token` | Namespace-safe across ecosystem apps |
-| DB table prefix | `ochr_` | OpenChurch tables coexist with the Hub's `lsh_` tables in the shared Supabase instance |
+| DB table prefix | `ochr_` | Keeps OpenChurch table names distinct |
 
 ## Deployment
 
@@ -244,8 +244,8 @@ OpenChurch deploys as a Vercel monorepo:
 | `VITE_ENABLE_DEMO_LOGIN` | Client / Vite only. When `true` **and** `import.meta.env.DEV`, Login shows a local demo-account helper. Must stay unset in production builds (`client/.env.production`). | local only |
 | `PG_POOL_MAX` | Postgres connection pool size (default 5) | optional |
 
-`JWT_SECRET` and `CHECKIN_CODE_PEPPER` both fail closed at module load in production — a
-missing value crashes the function rather than falling back to an insecure default.
+`JWT_SECRET` and `CHECKIN_CODE_PEPPER` are required in production and preview — if either
+is missing or set to a known development fallback, the process will not start.
 
 ### Cron schedule (`vercel.json` → `crons`)
 
@@ -257,7 +257,7 @@ Eight entries are declared in `vercel.json`:
 | `/api/cron/enqueue-birthdays` | `0 5 * * *` | Walk every org, enqueue `member_birthday` + `member_anniversary` reminders for tomorrow's matches |
 | `/api/cron/retention-prune` | `0 4 * * *` | Daily prune of audit log, notification log, AI usage, and terminal-state scheduled notifications |
 | `/api/cron/enqueue-sacrament-anniversaries` | `0 6 * * 1` | Weekly sacrament-anniversary digest enqueue per org |
-| `/api/cron/backup-digest` | `0 8 * * 6` | Weekly off-site backup digest |
+| `/api/cron/backup-digest` | `0 8 * * 6` | Weekly backup-digest cron (status email when backup storage is configured) |
 | `/api/cron/charge-recurring` | `0 9 * * *` | Charge due recurring gifts (stub-safe when payments are unconfigured) |
 | `/api/cron/nudge-swaps` | `0 16 * * *` | Nudge stale pending schedule-swap requests |
 | `/api/cron/weekly-serving-digest` | `0 15 * * 4` | Weekly serving digest per assignee |
@@ -276,7 +276,7 @@ Three subsystems are designed to swap providers in a single file when team picks
 
 ## Development Team
 
-OpenChurch is developed in partnership with **Scaffold Labs** — a software development team dedicated to building modern, scalable applications.
+OpenChurch is developed in partnership with **Scaffold Labs**.
 
 **Scaffold Labs Contributors:**
 - Dale Raaen (draaen-jpg)
